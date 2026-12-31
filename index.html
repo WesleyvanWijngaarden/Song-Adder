@@ -86,7 +86,7 @@ details.guide li{margin:3px 0}
 <h3>Everything else you can do with a song</h3>
 <ul>
 <li><b>▶ Listen</b> plays it.</li>
-<li><b>✎ Name</b> changes the title, the game or version, and the artist.</li>
+<li><b>✎ Name</b> changes the title, the game or version, and the artist. Press Enter in the artist to split it over 2 lines in the menu. In chat it stays one line.</li>
 <li><b>✂ Cut</b> cuts silence off the start or end, stops the song earlier, or lets it fade out. The rest of the song stays exactly the same.</li>
 <li><b>♪ Quality</b> converts the song to another bitrate or sample rate. Lower means a smaller file that loads faster, but it sounds a bit worse. You can also save the song as an .ogg file there.</li>
 <li><b>⟳ New file</b> swaps the song for a better version. Its number and name stay the same.</li>
@@ -143,7 +143,7 @@ details.guide li{margin:3px 0}
 <h2>2. Add new songs (you can skip this)</h2>
 <div class="grid">
 <div><label for="songs">Songs (music or video, like .mp3, .mp4 or .ogg)</label><input id="songs" type="file" multiple></div>
-<div><label for="artist">Which game or artist are they from?</label><input id="artist" type="text" value="" list="artists" placeholder="like Mario Kart World"></div>
+<div><label for="artist">Which game or artist are they from?</label><textarea id="artist" class="abox" rows="1" spellcheck="false" autocomplete="off" placeholder="like Mario Kart World"></textarea></div>
 </div>
 <div id="convset">
 <b>Convert to .ogg</b>
@@ -224,6 +224,11 @@ button.playing{background:var(--purple);color:#fff}
 .checklist li.ok{color:var(--aqua);font-weight:600}
 .warn button{margin-left:8px;min-height:36px;font-size:14px}
 .top button.playing{background:var(--purple);color:#fff}
+.abox{display:block;width:100%;box-sizing:border-box;font-family:inherit;font-size:16px;line-height:1.3;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:none;overflow:hidden}
+.apop{display:grid;gap:4px;margin-top:6px}
+.apop[hidden]{display:none}
+.apop button{width:100%;text-align:left;min-height:44px;font-size:15px}
+.atip{font-size:14px;margin-top:4px;opacity:.8}
 </style>
 <h2>Your new songs</h2>
 <div id="newtools" hidden>
@@ -343,7 +348,7 @@ h2.done::after{content:" ✔";color:var(--aqua)}
 <div id="group" hidden>
 <details class="more" id="bulkbox">
 <summary>Rename many songs at once</summary>
-<p class="soft">One line per song: <b>number | title | game | artist</b>. The number is the song's number in the list below. Leave the game empty for no game, or put <b>=</b> to keep what's there. Only the songs you list change.</p>
+<p class="soft">One line per song: <b>number | title | game | artist</b>. The number is the song's number in the list below. Leave the game empty for no game, or put <b>=</b> to keep what's there. For an artist on 2 lines, put <b>//</b> in between: Mario and Luigi // Paper Jam. Only the songs you list change.</p>
 <textarea id="bulk" rows="6" spellcheck="false" placeholder="12 | Conquest (Ablaze) | | Fire Emblem Fates"></textarea>
 <div class="row" style="margin-top:8px">
 <button id="bulkfill" class="ghost" type="button">Fill in all names</button>
@@ -353,10 +358,10 @@ h2.done::after{content:" ✔";color:var(--aqua)}
 </details>
 <details class="more" id="artistbox">
 <summary>Change an artist everywhere</summary>
-<p class="soft">Every song from that artist or source gets the new name in one go.</p>
+<p class="soft">Every song from that artist or source gets the new name in one go. Press Enter in the new name to put the rest on the next line.</p>
 <div class="grid">
 <div><label for="afrom">Artist (Source) now</label><select id="afrom"></select></div>
-<div><label for="ato">New name</label><input id="ato" type="text" placeholder="like DuckTales"></div>
+<div><label for="ato">New name</label><textarea id="ato" class="abox" rows="1" spellcheck="false" autocomplete="off" placeholder="like DuckTales"></textarea></div>
 </div>
 <div class="row" style="margin-top:8px"><button id="ago" class="ghost" type="button">Change it everywhere</button></div>
 <p id="astatus" class="soft"></p>
@@ -449,7 +454,6 @@ Without a stop number, every song after them moves down.</p>
 <ul id="checkout" class="checklist"></ul>
 <p class="soft">Want to be sure a pack was saved properly? Pick the saved file in step 1 and press Check my packs.</p>
 </section>
-<datalist id="artists"></datalist>
 <div id="toast" role="status" hidden></div>
 <div id="dock" hidden><b id="docktext"></b><button id="undo" class="ghost" type="button" disabled>↶ Undo</button><button id="dockgo" type="button">Finish</button></div>
 <div style="height:24px"></div>
@@ -564,6 +568,12 @@ function shownName(s) {
   if (!s.game) return s.title;
   return s.game.startsWith("(") ? `${s.title} ${s.game}` : `${s.title} - ${s.game}`;
 }
+
+// An artist can have more lines ("Mario and Luigi\nPaper Jam"): that's how the add-on's menu shows it.
+// Boxes with one line per song and the texts on this page write a new line as " // ".
+function cleanArtist(a) { return String(a ?? "").split(/\r?\n|\/\//).map(l => l.trim()).filter(Boolean).join("\n"); }
+const artistText = (a) => cleanArtist(a).replace(/\n/g, " // ");
+const artistFlat = (a) => cleanArtist(a).replace(/\n/g, " "); // on one line, like in chat and Browse by Game
 
 // ------------------------------------------------------------------ menu width
 // The same text width math as the add-on (main.js textWidth): pixels per character in
@@ -685,7 +695,7 @@ function updateTitles(text, songs) {
   const m = text.match(/export const TRACK_TITLES = (\{[\s\S]*\});/);
   if (!m) throw new Error("TRACK_TITLES not found");
   const titles = JSON.parse(m[1]);
-  for (const s of songs) titles[String(s.n)] = { title: s.title, game: s.game, artist: s.artist };
+  for (const s of songs) titles[String(s.n)] = { title: s.title, game: s.game, artist: cleanArtist(s.artist) };
   const ordered = {};
   for (const k of Object.keys(titles).sort((a, b) => numberKey(a) - numberKey(b))) ordered[k] = titles[k];
   // JSON.stringify keeps number-like keys in numeric order anyway
@@ -751,7 +761,7 @@ async function readLoadingSong(file) {
 function updateCustomizer(text, songs) {
   const missing = [];
   for (const s of songs) {
-    const fields = [["title", shownName(s)], ["artist", s.artist]];
+    const fields = [["title", shownName(s)], ["artist", artistFlat(s.artist)]];
     if (typeof s.duration === "string") fields.push(["duration", s.duration]); // only when asked for
     for (const [field, value] of fields) {
       const re = new RegExp(`("\\$custom_song_${s.n}_${field}"\\s*:\\s*)"(?:[^"\\\\]|\\\\.)*"`);
@@ -933,7 +943,7 @@ function checkPacks({ titles, lengths, config, ids, defs = null, songFiles = nul
     const wrong = [], spaced = [];
     for (const n of named) {
       const s = T[n];
-      const want = { title: shownName({ title: String(s.title).trim(), game: String(s.game ?? "").trim() }), artist: String(s.artist ?? "").trim() || "Unknown Artist" };
+      const want = { title: shownName({ title: String(s.title).trim(), game: String(s.game ?? "").trim() }), artist: artistFlat(s.artist) || "Unknown Artist" };
       for (const field of ["title", "artist"]) {
         const m = String(customizer).match(new RegExp(`"\\$custom_song_${n}_${field}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`));
         if (!m) continue; // not every number is in the Customizer
@@ -1177,7 +1187,7 @@ function customizerFixes(titlesText, customizer) {
   for (const k of Object.keys(T)) {
     if (!/^\d+$/.test(k) || !String(T[k]?.title ?? "").trim()) continue;
     const read = (field) => { const m = String(customizer).match(new RegExp(`"\\$custom_song_${k}_${field}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`)); if (!m) return null; try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; } };
-    const s = { n: Number(k), title: String(T[k].title).trim(), game: String(T[k].game ?? "").trim(), artist: String(T[k].artist ?? "").trim() };
+    const s = { n: Number(k), title: String(T[k].title).trim(), game: String(T[k].game ?? "").trim(), artist: artistFlat(T[k].artist) };
     const title = read("title"), artist = read("artist");
     if (title === null && artist === null) continue; // not in this Customizer
     if (!s.artist) s.artist = artist ?? "";
@@ -1461,7 +1471,7 @@ const hasName = (n) => Object.prototype.hasOwnProperty.call(existing, String(n))
 const oldShown = (n) => shownName({ title: existing[n]?.title ?? "", game: existing[n]?.game ?? "" });
 function oldName(n) {
   const e = existing[String(n)];
-  return e ? oldShown(n) + (e.artist ? ` (${e.artist})` : "") : "";
+  return e ? oldShown(n) + (e.artist ? ` (${artistText(e.artist)})` : "") : "";
 }
 // Where the old songs end up after step 3: new number -> old row. New songs' numbers are these numbers.
 function finalOld() {
@@ -1495,7 +1505,7 @@ function oldPlan() {
   for (const r of oldRows) if (!r.remove) (at[r.to] = at[r.to] ?? []).push(r);
   const clashes = Object.values(at).filter(list => list.length > 1).length;
   // new names for old songs (at the number they end up on)
-  const renames = oldRows.filter(r => !r.remove && r.edit).map(r => ({ n: r.to, from: r.n, title: r.edit.title.trim(), game: r.edit.game.trim(), artist: r.edit.artist.trim() }));
+  const renames = oldRows.filter(r => !r.remove && r.edit).map(r => ({ n: r.to, from: r.n, title: r.edit.title.trim(), game: r.edit.game.trim(), artist: cleanArtist(r.edit.artist) }));
   return { moves, remove, at, clashes, renames, changes: Object.keys(moves).length + remove.size };
 }
 function updateBuildButton() {
@@ -1530,8 +1540,8 @@ $("bp").addEventListener("change", async () => {
     const m = (await bpZip.file(p).async("string")).match(/export const TRACK_TITLES = (\{[\s\S]*\});/);
     existing = JSON.parse(m[1]);
     oldRows = Object.keys(existing).filter(k => /^\d+$/.test(k) && hasName(k)).map(Number).sort((a, b) => a - b)
-      .map(n => ({ n, to: n, remove: false, title: oldShown(n), artist: existing[n].artist ?? "",
-        raw: { title: existing[n].title ?? "", game: existing[n].game ?? "", artist: existing[n].artist ?? "" }, edit: null, open: false, more: recall("allbtns", false) === true }));
+      .map(n => ({ n, to: n, remove: false, title: oldShown(n), artist: cleanArtist(existing[n].artist),
+        raw: { title: existing[n].title ?? "", game: existing[n].game ?? "", artist: cleanArtist(existing[n].artist) }, edit: null, open: false, more: recall("allbtns", false) === true }));
     const cfg = findFile(bpZip, "scripts/config.js");
     menuWidth = cfg ? readMenuWidth(await bpZip.file(cfg).async("string")) : 165;
     const lp = findFile(bpZip, "scripts/track_lengths.js"), lt = lp ? await bpZip.file(lp).async("string") : "";
@@ -1572,8 +1582,46 @@ function field(label, value, id, onInput, placeholder = "", onDone = null) {
   const input = document.createElement("input"); input.type = "text"; input.id = id; input.value = value; input.placeholder = placeholder;
   input.addEventListener("input", () => onInput(input.value));
   if (onDone) input.addEventListener("change", onDone);
-  if (label === "Artist (Source)") input.setAttribute("list", "artists");
   wrap.append(l, input);
+  return wrap;
+}
+// The box for an artist: Enter starts a new line, and the artists you already have come up under it.
+// Used like any other box: its value has the lines in it, cleanArtist() tidies them.
+function artistSize(box) {
+  box.rows = Math.max(1, box.value.split("\n").length); // before it's on the page there's no height yet
+  if (!box.isConnected || !box.offsetWidth) return;
+  box.style.height = "auto"; box.style.height = `${box.scrollHeight + 2}px`;
+}
+function artistBox(box) {
+  const wrap = document.createElement("div"), pop = document.createElement("div"); wrap.className = "awrap"; pop.className = "apop"; pop.hidden = true;
+  if (box.parentNode) box.replaceWith(wrap);
+  wrap.append(box, pop);
+  const suggest = () => {
+    const typed = artistFlat(box.value).toLowerCase(), words = typed.split(" ").filter(Boolean);
+    const hits = document.activeElement === box ? knownArtists().filter(a => { const t = artistFlat(a).toLowerCase(); return a !== cleanArtist(box.value) && words.every(w => t.includes(w)); }).slice(0, 4) : [];
+    pop.replaceChildren(...hits.map(a => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.tabIndex = -1; b.textContent = artistText(a);
+      b.addEventListener("pointerdown", (e) => e.preventDefault()); b.addEventListener("mousedown", (e) => e.preventDefault()); // the box keeps the focus
+      b.addEventListener("click", () => { box.value = a; artistSize(box); box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); pop.hidden = true; });
+      return b;
+    }));
+    pop.hidden = !hits.length;
+  };
+  box.addEventListener("input", () => { artistSize(box); suggest(); });
+  box.addEventListener("focus", () => { artistSize(box); if (!box.value.trim()) suggest(); });
+  // Not right away: then the page would move under the finger that just tapped something else.
+  box.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== box) pop.hidden = true; }, 400));
+  box.addEventListener("keydown", (e) => { if (e.key === "Escape") pop.hidden = true; });
+  artistSize(box);
+  return wrap;
+}
+function artistField(value, id, onInput, onDone) {
+  const wrap = document.createElement("div"), l = document.createElement("label"), box = document.createElement("textarea"), tip = document.createElement("div");
+  l.textContent = "Artist (Source)"; l.htmlFor = id;
+  box.id = id; box.className = "abox"; box.spellcheck = false; box.setAttribute("autocomplete", "off"); box.value = value; box.placeholder = "empty shows Unknown Artist";
+  box.addEventListener("input", () => onInput(cleanArtist(box.value))); box.addEventListener("change", onDone);
+  tip.className = "atip"; tip.textContent = "Press Enter to put the rest on the next line";
+  wrap.append(l, artistBox(box), tip);
   return wrap;
 }
 function problems() {
@@ -1591,16 +1639,17 @@ function sameNamed(s, at) {
   return hits;
 }
 
-// "Fits on one line in the menu": the same width math as the add-on.
-function fitNote(title, game) {
-  const t = menuFit(title, menuWidth), g = game ? menuFit(game, menuWidth) : { fits: true };
+// "Fits in the menu": the same width math as the add-on, for the title, the game line and every artist line.
+function fitNote(title, game, artist = "") {
   const el = document.createElement("div"); el.className = "fit";
-  if (!title.trim()) { el.textContent = ""; return el; }
-  const parts = [];
-  if (!t.fits) parts.push(`The title is too long for one line in the menu (${t.over}% too wide), so it goes onto 2 lines`);
-  if (!g.fits) parts.push(`the game line is too long too (${g.over}% too wide)`);
-  if (parts.length) { el.classList.add("long"); el.textContent = parts.join(", and ") + "."; }
-  else el.textContent = game ? "Title and game each fit on one line in the menu" : "Fits on one line in the menu";
+  if (!title.trim()) return el;
+  const lines = cleanArtist(artist).split("\n").filter(Boolean), long = [];
+  const check = (what, text, tip) => { const f = menuFit(text.trim(), menuWidth); if (!f.fits) long.push(`${what} is ${f.over}% too wide, so the menu puts it on 2 lines${tip ?? ""}`); };
+  check("The title", title);
+  if (game.trim()) check("The game or version", game);
+  lines.forEach((l, i) => check(lines.length > 1 ? `Line ${i + 1} of the artist` : "The artist", l, ". Press Enter in the artist where you want the new line"));
+  if (long.length) { el.classList.add("long"); el.textContent = long.join(". ") + "."; }
+  else el.textContent = game.trim() || lines.length ? "Every line fits in the menu" : "Fits on one line in the menu";
   return el;
 }
 
@@ -2071,17 +2120,22 @@ $("rp").addEventListener("change", () => { if (player.of?.old) stopPlaying();
   $("scutend").hidden = $("scutstart").hidden = true; $("sprog").style.width = "0"; setStatus($("sstatus"), ""); $("rp").classList.toggle("got", !!$("rp").files?.[0]); historyQuiet(); renderOld(); matchPacks(); draftForCuts(); });
 
 // ------------------------------------------------------------------ change an artist everywhere
+// Every artist on the page right now, the ones with the most songs first.
+function knownArtists() {
+  const count = new Map();
+  for (const a of [...oldRows.filter(r => !r.remove).map(r => nameNow(r).artist), ...songs.map(s => s.artist)]) if (a.trim()) count.set(a.trim(), (count.get(a.trim()) ?? 0) + 1);
+  return [...count].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(x => x[0]);
+}
 function artistList() {
   const count = new Map(), sel = $("afrom"), was = sel.value;
   for (const x of [...oldRows.filter(r => !r.remove).map(r => nameNow(r).artist), ...songs.map(s => s.artist)]) if (x.trim()) count.set(x.trim(), (count.get(x.trim()) ?? 0) + 1);
   sel.textContent = ""; sel.append(new Option("Pick one…", ""));
-  for (const [a, n] of [...count].sort((x, y) => x[0].localeCompare(y[0]))) sel.append(new Option(`${a} (${n} song${n === 1 ? "" : "s"})`, a));
+  for (const [a, n] of [...count].sort((x, y) => x[0].localeCompare(y[0]))) sel.append(new Option(`${artistText(a)} (${n} song${n === 1 ? "" : "s"})`, a));
   sel.value = count.has(was) ? was : "";
-  $("artists").replaceChildren(...[...count.keys()].map(a => new Option("", a)));
 }
-$("afrom").addEventListener("change", () => { $("ato").value = $("afrom").value; });
+$("afrom").addEventListener("change", () => { $("ato").value = $("afrom").value; artistSize($("ato")); });
 $("ago").addEventListener("click", () => {
-  const from = $("afrom").value, to = $("ato").value.trim(), say = $("astatus");
+  const from = $("afrom").value, to = cleanArtist($("ato").value), say = $("astatus");
   if (!from) { setStatus(say, "Pick the artist you want to change first.", true); return; }
   if (!to) { setStatus(say, "Type the new name first.", true); return; }
   if (to === from) { setStatus(say, "That's the name it already has.", true); return; }
@@ -2093,7 +2147,7 @@ $("ago").addEventListener("click", () => {
   }
   for (const s of songs) if (s.artist.trim() === from) { s.artist = to; n++; }
   renderOld(); $("afrom").value = to;
-  setStatus(say, `${n} song${n === 1 ? " is" : "s are"} from ${to} now.` + (had ? ` They're together with the ${had} that already had that name.` : ""));
+  setStatus(say, `${n} song${n === 1 ? " is" : "s are"} from ${artistText(to)} now.` + (had ? ` They're together with the ${had} that already had that name.` : ""));
 });
 
 // ------------------------------------------------------------------ artist names that are almost the same
@@ -2142,10 +2196,10 @@ function useArtist(names, to) {
 }
 function twinBox(tw) {
   const box = document.createElement("div"); box.className = "twin";
-  const p = document.createElement("p"); p.textContent = "Are these the same artist? They would be separate in Browse by Game."; box.appendChild(p);
+  const p = document.createElement("p"); p.textContent = new Set(tw.names.map(x => artistFlat(x.name))).size === 1 ? "The same artist, but not on the same lines. Do you want them all the same?" : "Are these the same artist? They would be separate in Browse by Game."; box.appendChild(p);
   const row = document.createElement("div"); row.className = "row";
-  for (const x of tw.names) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.textContent = `Use "${x.name}" for all (${x.n} song${x.n === 1 ? "" : "s"} now)`; b.addEventListener("click", () => useArtist(tw.names, x.name)); row.appendChild(b); }
-  const no = document.createElement("button"); no.type = "button"; no.className = "ghost"; no.textContent = "They're different"; no.addEventListener("click", () => { remember("fine", [...recall("fine", []), twinKey(tw.names)].slice(-50)); render(); }); row.appendChild(no);
+  for (const x of tw.names) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.textContent = `Use "${artistText(x.name)}" for all (${x.n} song${x.n === 1 ? "" : "s"} now)`; b.addEventListener("click", () => useArtist(tw.names, x.name)); row.appendChild(b); }
+  const no = document.createElement("button"); no.type = "button"; no.className = "ghost"; no.textContent = new Set(tw.names.map(x => artistFlat(x.name))).size === 1 ? "Leave it like this" : "They're different"; no.addEventListener("click", () => { remember("fine", [...recall("fine", []), twinKey(tw.names)].slice(-50)); render(); }); row.appendChild(no);
   box.appendChild(row);
   return box;
 }
@@ -2311,7 +2365,7 @@ function draftForPack() {
   draft = d ? JSON.parse(JSON.stringify(d)) : null;
   if (draft) {
     for (const r of oldRows) { const x = draft.rows?.[r.n]; if (!x) continue; r.to = x.to; r.remove = x.remove; r.edit = x.edit; if (!x.cut) delete draft.rows[r.n]; }
-    if (draft.artist && !$("artist").value) $("artist").value = draft.artist;
+    if (draft.artist && !$("artist").value) { $("artist").value = draft.artist; artistSize($("artist")); }
     if (loose) for (const s of allFiles()) { const list = swaps.includes(s) ? draft.swaps : draft.songs, i = (list ?? []).findIndex(x => x.key === fileKey(s.orig ?? s.file)); if (i >= 0) list.splice(i, 1); }
   }
   draftShown();
@@ -2352,7 +2406,7 @@ function renderOverview() {
   const add = (tag, text, cls = "") => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; box.appendChild(e); return e; };
   add("h3", "What will change");
   if (!bpZip) { add("p", "Pick PersonalMusic_BP in step 1 first.", "soft"); return; }
-  const plan = oldPlan(), at = finalOld(), by = (r) => nameNow(r).artist ? ` (${nameNow(r).artist})` : "", label = (r) => `${r.to}. ${shownName(nameNow(r))}`;
+  const plan = oldPlan(), at = finalOld(), by = (r) => nameNow(r).artist ? ` (${artistText(nameNow(r).artist)})` : "", label = (r) => `${r.to}. ${shownName(nameNow(r))}`;
   const count = problems(), bad = [];
   if (plan.clashes) bad.push("Two old songs share a number in step 3.");
   if (songs.some(s => count[s.n] > 1)) bad.push("Two new songs share a number.");
@@ -2373,11 +2427,11 @@ function renderOverview() {
     for (const x of items) { const li = document.createElement("li"); li.textContent = x; ul.appendChild(li); }
     d.append(sm, ul); box.appendChild(d);
   };
-  const byN = [...songs].sort((a, b) => a.n - b.n), extra = (s) => isCut(s) ? `, ${cutWords(s)}` : "", who = (s) => `${shownName(s)}${s.artist.trim() ? ` (${s.artist.trim()})` : ""}`;
+  const byN = [...songs].sort((a, b) => a.n - b.n), extra = (s) => isCut(s) ? `, ${cutWords(s)}` : "", who = (s) => `${shownName(s)}${s.artist.trim() ? ` (${artistText(s.artist)})` : ""}`;
   group("New songs", byN.filter(s => !at.has(s.n)).map(s => `${s.n}. ${who(s)}${extra(s)}`));
   group("Old songs that get replaced", byN.filter(s => at.has(s.n)).map(s => `${s.n}. ${shownName(nameNow(at.get(s.n)))} → ${who(s)}${extra(s)}`));
   group("Better versions", swaps.filter(rowOf).map(s => `${label(rowOf(s))}, ${rowOf(s).length ? fmtTime(rowOf(s).length) + " → " : ""}${fmtTime(s.length)}${extra(s)}`));
-  group("New names", oldRows.filter(r => !r.remove && r.edit).map(r => { const a = r.raw, b = r.edit, name = shownName(a) !== shownName(b); return `${r.to}. ${name ? `${shownName(a)} → ${shownName(b)}` : shownName(b)}${a.artist !== b.artist ? `${name ? "," : ":"} ${a.artist || "no artist"} → ${b.artist || "no artist"}` : ""}`; }));
+  group("New names", oldRows.filter(r => !r.remove && r.edit).map(r => { const a = r.raw, b = r.edit, name = shownName(a) !== shownName(b); return `${r.to}. ${name ? `${shownName(a)} → ${shownName(b)}` : shownName(b)}${a.artist !== b.artist ? `${name ? "," : ":"} ${artistText(a.artist) || "no artist"} → ${artistText(b.artist) || "no artist"}` : ""}`; }));
   group("Cut or converted songs", cutRows().map(r => `${label(r)}, ${exactTime(r.snd.base.length)} → ${exactTime(r.snd.length)}, ${cutWords(r.snd)}`));
   group("Songs that get another number", oldRows.filter(r => !r.remove && r.to !== r.n).map(r => `${r.n} → ${r.to}: ${shownName(nameNow(r))}`));
   group("Songs that get removed", oldRows.filter(r => r.remove).map(r => `${r.n}. ${shownName(r.raw)}${by(r)}`));
@@ -2427,12 +2481,12 @@ function render(focusIndex = -1) {
     fields.append(
       field("Song title", s.title, `t-${s.id}`, v => { s.title = v; }, "", () => refresh()),
       field("Game or version (optional)", s.game, `g-${s.id}`, v => { s.game = v; }, "like Mario Kart DS, or (Rock)", () => refresh()),
-      field("Artist (Source)", s.artist, `a-${s.id}`, v => { s.artist = v; }, "empty shows Unknown Artist", () => refresh()));
+      artistField(s.artist, `a-${s.id}`, v => { s.artist = v; const f = fitNote(s.title, s.game, s.artist), old = $(`fit-${s.id}`); f.id = old.id; old.replaceWith(f); }, () => refresh()));
     const stats = document.createElement("div"); stats.className = "stats"; stats.id = `st-${s.id}`;
     stats.textContent = songStats(s);
     const tech = document.createElement("details"), techs = document.createElement("summary"); tech.className = "tech"; techs.textContent = "Numbers"; tech.append(techs, document.createTextNode(songTech(s)));
     const cutRow = document.createElement("div"); cutRow.className = "cutbtns"; cutRow.appendChild(cutButton(s, `cb-${s.id}`, () => { s.openCut = !s.openCut; render(); }));
-    card.append(top, fields, stats, fitNote(s.title, s.game), cutRow, tech);
+    card.append(top, fields, stats, Object.assign(fitNote(s.title, s.game, s.artist), { id: `fit-${s.id}` }), cutRow, tech);
     if (s.openCut) card.appendChild(cutPanel(s));
     const warn = (text, cls) => { const w = document.createElement("div"); w.className = "warn" + (cls ? " " + cls : ""); w.textContent = text; card.appendChild(w); };
     if (count[s.n] > 1) {
@@ -2441,7 +2495,7 @@ function render(focusIndex = -1) {
     } else if (at.has(s.n)) {
       card.classList.add("replace");
       const r = at.get(s.n);
-      warn(`Replaces song ${s.n}: ${r.title}${r.artist ? ` (${r.artist})` : ""}` + (r.n !== s.n ? ` (moved there from ${r.n} in step 3)` : ""));
+      warn(`Replaces song ${s.n}: ${r.title}${r.artist ? ` (${artistText(r.artist)})` : ""}` + (r.n !== s.n ? ` (moved there from ${r.n} in step 3)` : ""));
       const room = document.createElement("button"); room.type = "button"; room.className = "ghost"; room.id = `room-${s.id}`;
       room.textContent = `Make room instead`; room.title = `The old song and the ones right after it move one number up, so nothing gets replaced`;
       room.addEventListener("click", () => {
@@ -2455,7 +2509,7 @@ function render(focusIndex = -1) {
       });
       card.lastChild.appendChild(room);
     }
-    for (const tw of artistTwins()) if (tw.names.some(x => x.name === s.artist.trim())) { const o = tw.names.find(x => x.name !== s.artist.trim()); if (o) warn(`Artist is almost the same as "${o.name}". See What will change in step 4.`, ""); }
+    for (const tw of artistTwins()) if (tw.names.some(x => x.name === s.artist.trim())) { const o = tw.names.find(x => x.name !== s.artist.trim()); if (o) warn(`Artist is almost the same as "${artistText(o.name)}". See What will change in step 4.`, ""); }
     const same = sameNamed(s, at);
     if (same.length) warn(`Same name as ${same.join(", ")}.`, "same");
     list.appendChild(card);
@@ -2471,7 +2525,7 @@ function render(focusIndex = -1) {
   updateBuildButton();
 }
 $("renumber").addEventListener("click", renumber);
-$("allartist").addEventListener("click", () => { const a = $("artist").value.trim(); songs.forEach(s => { s.artist = a; }); render(); });
+$("allartist").addEventListener("click", () => { const a = cleanArtist($("artist").value); songs.forEach(s => { s.artist = a; }); render(); });
 
 // --- measuring (starts as soon as songs are picked)
 async function makeDecoder() {
@@ -2546,7 +2600,7 @@ function addFiles(input) {
   const files = [...(input.files || [])].filter(isSong).sort((a, b) => compareNames(a.name, b.name));
   input.value = "";
   if (!files.length) { setStatus($("status"), "Those aren't songs. Pick music files, like .mp3, .mp4 or .ogg.", true); return; }
-  const useGame = $("usegame").checked, artist = $("artist").value.trim();
+  const useGame = $("usegame").checked, artist = cleanArtist($("artist").value);
   // Songs put in between old ones (Insert here) don't count for where the next ones go.
   const own = songs.filter(s => !s.inserted), taken = new Set([...finalOld().keys(), ...songs.map(s => s.n)]);
   let first = own.length ? Math.max(...own.map(s => s.n)) + 1 : startNumber();
@@ -2566,7 +2620,8 @@ function addFiles(input) {
 let startTyped = false;
 $("start").addEventListener("input", () => { startTyped = $("start").value.trim() !== ""; });
 $("songs").addEventListener("change", () => { const was = songs.length; addFiles($("songs")); if (bpZip && arr.on && songs.length > was) { const fresh = [...songs].sort((a, b) => b.id - a.id).slice(0, songs.length - was).sort((a, b) => a.n - b.n); setStatus($("arrsay"), `${fresh.length === 1 ? "Your new song is" : `Your ${fresh.length} new songs are`} in the list, at number ${span(fresh[0].n, fresh[fresh.length - 1].n)}.`); } });
-$("artist").addEventListener("change", () => { const a = $("artist").value.trim(); if (a && songs.some(s => !s.artist.trim())) { for (const s of songs) if (!s.artist.trim()) s.artist = a; refresh(); } });
+artistBox($("artist")); artistBox($("ato"));
+$("artist").addEventListener("change", () => { const a = cleanArtist($("artist").value); if (a && songs.some(s => !s.artist.trim())) { for (const s of songs) if (!s.artist.trim()) s.artist = a; refresh(); } });
 // One box for both packs: looks inside to see which is which.
 async function packKind(file) {
   if (isSong(file)) return "song";
@@ -2607,7 +2662,7 @@ function insertSongs(input, row, at = row.to) {
   if (!files.length) { setStatus(told(), "Those aren't songs. Pick music files, like .mp3, .mp4 or .ogg.", true); return; }
   const before = finalOld().get(at - 1);
   // in between two songs with the same artist: most likely that one too
-  const artist = $("artist").value.trim() || (before && row && nameNow(before).artist === nameNow(row).artist ? nameNow(row).artist : "");
+  const artist = cleanArtist($("artist").value) || (before && row && nameNow(before).artist === nameNow(row).artist ? nameNow(row).artist : "");
   const plan = insertAt(everyNumber(), at, files.length);
   const moved = plan.map(([item, n]) => { item.set(n); return item.of; });
   const fresh = files.map((file, i) => {
@@ -2639,7 +2694,7 @@ $("insertfiles").addEventListener("change", () => { const row = insertFor; inser
 function insertedRow(s) {
   const row = document.createElement("div"); row.className = "old added"; row.id = `new-${s.id}`;
   const name = document.createElement("div"); name.className = "name"; name.textContent = `${s.n}. ${shownName(s)}`;
-  const small = document.createElement("small"); small.textContent = s.artist || "No artist yet"; name.appendChild(small);
+  const small = document.createElement("small"); small.textContent = artistText(s.artist) || "No artist yet"; name.appendChild(small);
   const names = document.createElement("button"); names.type = "button"; names.className = "ghost"; names.textContent = "Names"; names.setAttribute("aria-label", `Change the name of the new song ${s.n}`);
   names.addEventListener("click", () => { $("cardbox").open = true; $(`card-${s.id}`)?.scrollIntoView({ block: "center" }); $(`t-${s.id}`)?.focus({ preventScroll: true }); });
   const x = document.createElement("button"); x.type = "button"; x.className = "ghost"; x.textContent = "✕"; x.setAttribute("aria-label", "Leave this song out");
@@ -2695,7 +2750,7 @@ function renderSwaps() {
     else if (swaps.some(o => o !== s && o.of === s.of)) { card.classList.add("dup"); line(`There are two files for song ${r.to}. Leave one out with ✕.`, "warn bad"); }
     else if (r.remove) { card.classList.add("dup"); line(`Song ${r.n} is ticked Remove in step 3`, "warn bad"); }
     else if (songs.some(o => o.n === r.to)) { card.classList.add("dup"); line(`A new song has number ${r.to} too`, "warn bad"); }
-    else { card.classList.add("ready"); line(`Keeps its number, title and artist: ${r.to}. ${shownName(name)}${name.artist ? ` (${name.artist})` : ""}`, "kept"); }
+    else { card.classList.add("ready"); line(`Keeps its number, title and artist: ${r.to}. ${shownName(name)}${name.artist ? ` (${artistText(name.artist)})` : ""}`, "kept"); }
     card.appendChild(cutRow); if (s.openCut) card.appendChild(cutPanel(s));
     list.appendChild(card);
   }
@@ -2768,8 +2823,8 @@ function renderOld() {
     num.addEventListener("change", () => { r.to = Math.max(1, Math.floor(Number(num.value) || r.n)); renderOld(); });
     const name = document.createElement("div"); name.className = "name";
     name.textContent = `${r.n}. ${r.title}`;
-    const small = document.createElement("small"); small.textContent = r.artist; name.appendChild(small);
-    if (r.edit) { name.firstChild.textContent = `${r.n}. ${shownName(r.edit)}`; small.textContent = r.edit.artist; }
+    const small = document.createElement("small"); small.textContent = artistText(r.artist); name.appendChild(small);
+    if (r.edit) { name.firstChild.textContent = `${r.n}. ${shownName(r.edit)}`; small.textContent = artistText(r.edit.artist); }
     const lab = document.createElement("label");
     const box = document.createElement("input"); box.type = "checkbox"; box.checked = r.remove; box.id = `r-${r.n}`;
     box.addEventListener("change", () => { r.remove = box.checked; renderOld(); });
@@ -2812,23 +2867,23 @@ function renderOld() {
     if (r.open && !r.remove) {
       const cur = r.edit ?? { ...r.raw };
       const panel = document.createElement("div"); panel.className = "edit";
-      const note = fitNote(cur.title, cur.game);
+      const note = fitNote(cur.title, cur.game, cur.artist);
       // Only this row changes while typing: drawing the whole list again would lose the next tap.
       const typed = () => {
         const now = r.edit ?? r.raw;
-        name.firstChild.textContent = `${r.n}. ${r.edit ? shownName(now) : r.title}`; small.textContent = r.edit ? now.artist : r.artist;
+        name.firstChild.textContent = `${r.n}. ${r.edit ? shownName(now) : r.title}`; small.textContent = artistText(r.edit ? now.artist : r.artist);
         rowNote(row, r, oldPlan()); oldStatus(oldPlan()); render();
       };
       const set = (key, value) => {
         const next = { ...(r.edit ?? r.raw), [key]: value };
         const same = next.title === r.raw.title && next.game === r.raw.game && next.artist === r.raw.artist;
         r.edit = same ? null : next;
-        const fresh = fitNote(next.title, next.game); note.className = fresh.className; note.textContent = fresh.textContent;
+        const fresh = fitNote(next.title, next.game, next.artist); note.className = fresh.className; note.textContent = fresh.textContent;
       };
       panel.append(
         field("Song title", cur.title, `et-${r.n}`, v => set("title", v), "", typed),
         field("Game or version (optional)", cur.game, `eg-${r.n}`, v => set("game", v), "", typed),
-        field("Artist (Source)", cur.artist, `ea-${r.n}`, v => set("artist", v), "empty shows Unknown Artist", typed));
+        artistField(cur.artist, `ea-${r.n}`, v => set("artist", v), typed));
       row.appendChild(panel); note.style.flexBasis = "100%"; row.appendChild(note);
     }
     if (r.snd?.openCut && !r.remove && !better) row.appendChild(cutPanel(r.snd));
@@ -2858,7 +2913,7 @@ function filterOld() {
   for (const row of $("oldlist").children) {
     const r = by.get(row.dataset.n);
     if (!r) continue; // a new song that was put in between
-    row.hidden = (only && !changedRow(r)) || !!(filter && !(String(r.n) === filter || String(r.to) === filter || `${r.title} ${r.artist} ${r.edit ? shownName(r.edit) + " " + r.edit.artist : ""}`.toLowerCase().includes(filter)));
+    row.hidden = (only && !changedRow(r)) || !!(filter && !(String(r.n) === filter || String(r.to) === filter || `${r.title} ${artistFlat(r.artist)} ${r.edit ? shownName(r.edit) + " " + artistFlat(r.edit.artist) : ""}`.toLowerCase().includes(filter)));
   }
 }
 $("ofilter").addEventListener("input", filterOld);
@@ -3015,27 +3070,27 @@ function arrMenu(x) {
 // Title, game and artist right in the list. Typing only changes this line, so the next tap isn't lost.
 function arrNames(x) {
   const box = document.createElement("div"); box.className = "edit";
-  const cur = x.song ?? nameNow(x.row), note = fitNote(cur.title, cur.game);
+  const cur = x.song ?? nameNow(x.row), note = fitNote(cur.title, cur.game, cur.artist);
   const set = (key, value) => {
     if (x.song) x.song[key] = value;
     else { const next = { ...nameNow(x.row), [key]: value }, raw = x.row.raw; x.row.edit = next.title === raw.title && next.game === raw.game && next.artist === raw.artist ? null : next; }
-    const now = x.song ?? nameNow(x.row), fresh = fitNote(now.title, now.game); note.className = fresh.className; note.textContent = fresh.textContent;
+    const now = x.song ?? nameNow(x.row), fresh = fitNote(now.title, now.game, now.artist); note.className = fresh.className; note.textContent = fresh.textContent;
   };
   const done = () => {
     const now = x.song ?? nameNow(x.row), text = document.querySelector(`.arr[data-key="${x.key}"] .pick span`);
-    if (text) { text.firstChild.textContent = shownName(now); const s = text.querySelector("small"), rest = (s.textContent.match(/(?:^| · )((?:new|was|replaces|same|gets|cut to|converted)\b.*)$/) ?? [])[1]; s.textContent = [now.artist, rest].filter(Boolean).join(" · "); }
+    if (text) { text.firstChild.textContent = shownName(now); const s = text.querySelector("small"), rest = (s.textContent.match(/(?:^| · )((?:new|was|replaces|same|gets|cut to|converted)\b.*)$/) ?? [])[1]; s.textContent = [artistText(now.artist), rest].filter(Boolean).join(" · "); }
     const was = arr.drag; arr.drag = true; try { render(); } finally { arr.drag = was; } // everything except the list
   };
   box.append(field("Song title", cur.title, `at-${x.key}`, v => set("title", v), "", done),
     field("Game or version (can be empty)", cur.game, `ag-${x.key}`, v => set("game", v), "like Mario Kart DS, or (Rock)", done),
-    field("Artist (Source)", cur.artist, `aa-${x.key}`, v => set("artist", v), "empty shows Unknown Artist", done), note);
+    artistField(cur.artist, `aa-${x.key}`, v => set("artist", v), done), note);
   return box;
 }
 function arrPickFiles(n) { arr.addAt = n; $("arrfiles").click(); }
 function renderArrange() {
   $("arrbox").hidden = !arr.on; $("arrange").classList.toggle("ghost", !arr.on); $("showold").classList.toggle("ghost", arr.on || !bpZip); $("arrange").hidden = $("showold").hidden = !bpZip;
   if (!arr.on) return;
-  if (document.activeElement?.closest?.(".arrmenu") && /INPUT|SELECT/.test(document.activeElement.tagName) && document.activeElement.type !== "checkbox" && measuring) return; // you're typing
+  if (document.activeElement?.closest?.(".arrmenu") && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== "checkbox" && measuring) return; // you're typing
   const items = arrItems(), keys = new Set(items.map(x => x.key));
   for (const k of [...arr.picked]) if (!keys.has(k)) arr.picked.delete(k);
   if (arr.panel && !(arr.picked.size === 1 && arr.picked.has(arr.panel.key))) arr.panel = null;
@@ -3055,7 +3110,7 @@ function renderArrange() {
     if (x.n > next) empty(next, x.n - 1);
     const clash = x.n < next; if (clash || x.under.length) twice++;
     next = Math.max(next, x.n + 1);
-    if (filter && !(String(x.n) === filter || `${x.name} ${x.artist}`.toLowerCase().includes(filter)) && !arr.picked.has(x.key)) return;
+    if (filter && !(String(x.n) === filter || `${x.name} ${artistFlat(x.artist)}`.toLowerCase().includes(filter)) && !arr.picked.has(x.key)) return;
     const on = arr.picked.has(x.key), e = document.createElement("div");
     e.className = "arr" + (x.song ? " new" : "") + (on ? " on" : "") + (arr.flash.has(x.key) ? " flash" : ""); e.dataset.key = x.key; e.dataset.i = i;
     const grip = button("≡", "grip", () => {}, `Drag ${x.name}`); grip.tabIndex = -1; grip.addEventListener("pointerdown", (ev) => arrDrag(ev, x));
@@ -3070,7 +3125,7 @@ function renderArrange() {
     pick.setAttribute("aria-pressed", String(on));
     const num = document.createElement("b"), text = document.createElement("span"), small = document.createElement("small"); num.textContent = on ? "✓" : x.n; text.textContent = x.name;
     const notes = [swapOf(x) ? "gets a new file" : "", x.row && isCut(x.row.snd) && !swapOf(x) ? (x.row.snd.cut.kbps ? `converted to ${x.row.snd.conv?.kbps ?? x.row.snd.cut.kbps} kbps` : `cut to ${fmtTime(x.row.snd.length)}`) : "", x.song ? "new" : x.n !== x.row.n ? `was ${x.row.n}` : "", x.under.length ? `replaces ${x.under.map(r => shownName(nameNow(r))).join(", ")}` : "", clash ? "same number as the song above" : ""].filter(Boolean).join(", ");
-    small.textContent = [x.artist, notes].filter(Boolean).join(" · "); if (notes) small.className = clash ? "bad" : "was"; text.appendChild(small);
+    small.textContent = [artistText(x.artist), notes].filter(Boolean).join(" · "); if (notes) small.className = clash ? "bad" : "was"; text.appendChild(small);
     pick.append(num, text); e.append(grip, pick);
     if (picking && !on) e.append(button("Put here", "here", () => arrPutAt(x.n), `Put the picked songs at number ${x.n}`));
     out.push(e);
@@ -3159,7 +3214,7 @@ $("arrfiles").addEventListener("change", () => {
   else setStatus($("arrsay"), "Those aren't songs. Pick music files, like .mp3, .mp4 or .ogg.", true);
 });
 // Names in bulk: "number | title | game | artist", one per line. "=" keeps what's there.
-const bulkLine = (r) => { const c = r.edit ?? r.raw; return `${r.n} | ${c.title} | ${c.game} | ${c.artist}`; };
+const bulkLine = (r) => { const c = r.edit ?? r.raw; return `${r.n} | ${c.title} | ${c.game} | ${artistText(c.artist)}`; };
 $("bulkfill").addEventListener("click", async () => {
   const text = oldRows.filter(r => !r.remove).map(bulkLine).join("\n");
   $("bulk").value = text;
@@ -3181,7 +3236,7 @@ $("bulkapply").addEventListener("click", () => {
     if (r.remove) { skipped.push(`line ${i + 1}: song ${n} is ticked Remove`); return; }
     const cur = r.edit ?? r.raw;
     const pick = (v, old) => v === undefined || v === "=" ? old : v;
-    const next = { title: pick(parts[1], cur.title), game: pick(parts[2], cur.game), artist: pick(parts[3], cur.artist) };
+    const next = { title: pick(parts[1], cur.title), game: pick(parts[2], cur.game), artist: parts[3] === undefined || parts[3] === "=" ? cur.artist : cleanArtist(parts[3]) };
     if (!next.title) { skipped.push(`line ${i + 1}: song ${n} has no title`); return; }
     const sameAsNow = next.title === cur.title && next.game === cur.game && next.artist === cur.artist;
     const sameAsOld = next.title === r.raw.title && next.game === r.raw.game && next.artist === r.raw.artist;
@@ -3464,10 +3519,10 @@ $("build").addEventListener("click", async () => {
   try {
     await cutQueue; // a cut you just picked
     const at = finalOld();
-    const better = swaps.map(s => { const r = rowOf(s), c = nameNow(r); return { ...s, n: r.to, keep: true, was: r.length, title: c.title.trim(), game: c.game.trim(), artist: c.artist.trim() || "Unknown Artist" }; });
-    const list = [...songs.map(s => ({ ...s, title: s.title.trim(), game: s.game.trim(), artist: s.artist.trim() || "Unknown Artist" })), ...better,
-      ...cutRows().map(r => { const c = nameNow(r), s = r.snd; return { file: s.file, length: s.length, kb: s.kb, intro: s.cut.start ? s.intro : null, volume: null, cutSong: cutWords(s), was: s.base.length, n: r.to, keep: true, title: c.title.trim(), game: c.game.trim(), artist: c.artist.trim() || "Unknown Artist" }; })].sort((a, b) => a.n - b.n);
-    const replaced = list.filter(s => !s.keep && at.has(s.n)).map(s => { const r = at.get(s.n); return `${s.n}: ${r.title}${r.artist ? ` (${r.artist})` : ""} -> ${shownName(s)}`; });
+    const better = swaps.map(s => { const r = rowOf(s), c = nameNow(r); return { ...s, n: r.to, keep: true, was: r.length, title: c.title.trim(), game: c.game.trim(), artist: cleanArtist(c.artist) || "Unknown Artist" }; });
+    const list = [...songs.map(s => ({ ...s, title: s.title.trim(), game: s.game.trim(), artist: cleanArtist(s.artist) || "Unknown Artist" })), ...better,
+      ...cutRows().map(r => { const c = nameNow(r), s = r.snd; return { file: s.file, length: s.length, kb: s.kb, intro: s.cut.start ? s.intro : null, volume: null, cutSong: cutWords(s), was: s.base.length, n: r.to, keep: true, title: c.title.trim(), game: c.game.trim(), artist: cleanArtist(c.artist) || "Unknown Artist" }; })].sort((a, b) => a.n - b.n);
+    const replaced = list.filter(s => !s.keep && at.has(s.n)).map(s => { const r = at.get(s.n); return `${s.n}: ${r.title}${r.artist ? ` (${artistText(r.artist)})` : ""} -> ${shownName(s)}`; });
     const notes = [], table = [];
 
     // The zip helper writes UTC times, this makes it the time on this device.
@@ -3516,7 +3571,7 @@ $("build").addEventListener("click", async () => {
     notes.push(`Behavior pack ${man.from} -> ${man.to}.` + (sm ? ` Move list version ${sm.version}.` : ""));
     for (const [a, b] of Object.entries(moves)) notes.push(`Moved ${a} -> ${b}: ${oldName(a)}`);
     for (const n of remove) notes.push(`Removed ${n}: ${oldName(n)}`);
-    for (const r of renames) notes.push(`New name for ${r.n}${r.from !== r.n ? ` (was ${r.from})` : ""}: ${oldName(r.from)} -> ${shownName(r)}${r.artist ? ` (${r.artist})` : ""}`);
+    for (const r of renames) notes.push(`New name for ${r.n}${r.from !== r.n ? ` (was ${r.from})` : ""}: ${oldName(r.from)} -> ${shownName(r)}${r.artist ? ` (${artistText(r.artist)})` : ""}`);
     if (songs.length) notes.push(`New song(s): ${list.filter(s => !s.keep).map(s => s.n).join(", ")}.`);
     for (const s of list) if (s.cutSong) notes.push(`Changed the sound of ${s.n}: ${shownName(s)}, ${exactTime(s.was)} -> ${exactTime(s.length)}, ${s.cutSong}.`);
     for (const s of list) if (s.keep && !s.cutSong) notes.push(`Better version of ${s.n}: ${shownName(s)} (${s.was ? fmtTime(s.was) + " -> " : ""}${fmtTime(s.length)}), same name and number.`);
@@ -3569,7 +3624,7 @@ $("build").addEventListener("click", async () => {
       if (fillDur) {
         const T = readTitles(final.files["scripts/track_titles.js"]), Lg = readSimpleBlock(final.files["scripts/track_lengths.js"], "TRACK_LENGTHS");
         const withDur = Object.keys(T).filter(k => /^\d+$/.test(k) && String(T[k]?.title ?? "").trim() && Number(Lg[k]) > 0)
-          .map(k => ({ n: Number(k), title: T[k].title.trim(), game: String(T[k].game ?? "").trim(), artist: String(T[k].artist ?? "").trim() || "Unknown Artist", duration: durationText(Lg[k]) }));
+          .map(k => ({ n: Number(k), title: T[k].title.trim(), game: String(T[k].game ?? "").trim(), artist: artistFlat(T[k].artist) || "Unknown Artist", duration: durationText(Lg[k]) }));
         text = updateCustomizer(text, withDur).text;
         notes.push(`Customizer.txt: durations filled in for ${withDur.length} songs.`);
       }
@@ -3716,7 +3771,7 @@ $("build").addEventListener("click", async () => {
     if (final.defs == null && !rpFile) { const df = $("defs").files?.[0]; if (df) final.defs = await df.text(); }
     const check = runCheck(final.files, final.defs, final.songFiles, final.customizer);
     notes.push(check.problems.length ? `Check: ${check.problems.length} thing(s) to look at: ${check.problems.join(" ")}` : "Check: everything lines up.");
-    for (const s of list) table.push(`${s.n}\t${shownName(s)}\t${s.artist}\tlength ${s.length ?? "?"}\tsilence ${s.intro ?? (s.cutSong ? "stays the same" : "?")}\tvolume ${s.volume ?? "stays the same"}${s.cutSong ? "\t(cut)" : s.keep ? "\t(better version)" : at.has(s.n) ? "\t(replaces " + at.get(s.n).title + ")" : ""}`);
+    for (const s of list) table.push(`${s.n}\t${shownName(s)}\t${artistText(s.artist)}\tlength ${s.length ?? "?"}\tsilence ${s.intro ?? (s.cutSong ? "stays the same" : "?")}\tvolume ${s.volume ?? "stays the same"}${s.cutSong ? "\t(cut)" : s.keep ? "\t(better version)" : at.has(s.n) ? "\t(replaces " + at.get(s.n).title + ")" : ""}`);
     const changelog = new Blob([notes.join("\n") + (table.length ? "\n\n" + table.join("\n") : "") + "\n"], { type: "text/plain" });
     // What has to go into the resource pack by hand (no resource pack picked, or one without a Customizer.txt)
     const loose = Object.keys(out.files).filter(n => !out.files[n].dir);
